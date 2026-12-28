@@ -1,0 +1,1367 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="theme-light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>KeryxOSINT | Autonomous OSINT Reconnaissance & Footprint Intelligence</title>
+
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('keryx_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = (saved === 'dark' || saved === 'light') ? saved : (prefersDark ? 'dark' : 'light');
+                var root = document.documentElement;
+                root.classList.toggle('theme-dark', theme === 'dark');
+                root.classList.toggle('theme-light', theme === 'light');
+                root.classList.toggle('dark', theme === 'dark');
+            } catch (_) {}
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        obsidian: '#070a10',
+                        surface: '#0d131f',
+                        surfaceBorder: '#1c2638',
+                        accent: '#10b981',
+                        accentCyan: '#06b6d4',
+                        accentAmber: '#f59e0b',
+                        accentRose: '#f43f5e'
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #070a10;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .glass-panel {
+            background: rgba(13, 19, 31, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(28, 38, 56, 0.8);
+        }
+        .glow-emerald {
+            box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.2);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.3);
+        }
+        .glow-purple {
+            box-shadow: 0 0 25px -5px rgba(168, 85, 247, 0.3);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #070a10; }
+        ::-webkit-scrollbar-thumb { background: #1c2638; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #10b981; }
+
+        /* Clean Print-PDF Export Styles */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+            }
+            header, footer, #mainSearchCard, #statusContainer, #typeSelector, nav, button, .no-print, #opsecBadge, #coverageLabel, #dorkLinksBar {
+                display: none !important;
+            }
+            .glass-panel {
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #0f172a !important;
+                box-shadow: none !important;
+                backdrop-filter: none !important;
+            }
+            .result-card {
+                page-break-inside: avoid !important;
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #0f172a !important;
+                box-shadow: none !important;
+                margin-bottom: 1rem !important;
+            }
+            .text-white, .text-slate-100, .text-slate-200, .text-slate-300 {
+                color: #0f172a !important;
+            }
+            .text-slate-400, .text-slate-500 {
+                color: #475569 !important;
+            }
+            .text-emerald-400, .text-emerald-300 {
+                color: #047857 !important;
+            }
+            .text-cyan-400, .text-cyan-300 {
+                color: #0369a1 !important;
+            }
+            #resultsContainer {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+        }
+
+        /* Clean, search-first visual system (scoped to html.theme-light, high-contrast AA+) */
+        :root {
+            --clean-bg: #f8fafd;
+            --clean-surface: #ffffff;
+            --clean-surface-alt: #f1f5f9;
+            --clean-border: #cbd5e1;
+            --clean-text: #0f172a;
+            --clean-muted: #475569;
+            --clean-blue: #1a73e8;
+            --clean-blue-soft: #e8f0fe;
+        }
+
+        html.theme-light body {
+            background: var(--clean-bg) !important;
+            color: var(--clean-text) !important;
+            font-family: 'Plus Jakarta Sans', 'Google Sans', Arial, sans-serif;
+            letter-spacing: -0.01em;
+        }
+
+        html.theme-light header {
+            background: rgba(255, 255, 255, 0.98) !important;
+            border-color: var(--clean-border) !important;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+            backdrop-filter: blur(14px);
+        }
+
+        html.theme-light .glass-panel {
+            background: var(--clean-surface) !important;
+            border: 1px solid var(--clean-border) !important;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.05) !important;
+            backdrop-filter: none;
+        }
+
+        html.theme-light #mainSearchCard {
+            border-radius: 24px !important;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1), 0 8px 24px rgba(15, 23, 42, 0.06) !important;
+        }
+
+        html.theme-light #mainSearchCard h1 { color: var(--clean-text) !important; }
+        html.theme-light #mainSearchCard p,
+        html.theme-light .text-slate-400,
+        html.theme-light .text-slate-500 { color: var(--clean-muted) !important; }
+        html.theme-light .text-slate-600,
+        html.theme-light .text-slate-700,
+        html.theme-light .text-slate-800 { color: #334155 !important; }
+        html.theme-light .text-white,
+        html.theme-light .text-slate-100,
+        html.theme-light .text-slate-200,
+        html.theme-light .text-slate-300 { color: var(--clean-text) !important; }
+
+        /* Accessible dark inks for light-mode colored badges & labels */
+        html.theme-light .text-emerald-300,
+        html.theme-light .text-emerald-400,
+        html.theme-light .text-emerald-700 { color: #047857 !important; }
+        html.theme-light .text-cyan-100,
+        html.theme-light .text-cyan-300,
+        html.theme-light .text-cyan-400,
+        html.theme-light .text-cyan-700 { color: #0e7490 !important; }
+        html.theme-light .text-amber-200,
+        html.theme-light .text-amber-300,
+        html.theme-light .text-amber-400,
+        html.theme-light .text-amber-400\/90,
+        html.theme-light .text-amber-700 { color: #b45309 !important; }
+        html.theme-light .text-purple-300,
+        html.theme-light .text-purple-400 { color: #6d28d9 !important; }
+        html.theme-light .text-rose-200,
+        html.theme-light .text-rose-300,
+        html.theme-light .text-rose-400,
+        html.theme-light .text-rose-600 { color: #be123c !important; }
+
+        /* Convert all dark surfaces to crisp light surfaces */
+        html.theme-light .bg-obsidian,
+        html.theme-light .bg-obsidian\/40,
+        html.theme-light .bg-obsidian\/60,
+        html.theme-light .bg-obsidian\/70,
+        html.theme-light .bg-obsidian\/80,
+        html.theme-light .bg-obsidian\/90,
+        html.theme-light .bg-slate-800,
+        html.theme-light .bg-slate-800\/80,
+        html.theme-light .bg-slate-850,
+        html.theme-light .bg-slate-900 {
+            background: var(--clean-surface-alt) !important;
+        }
+
+        html.theme-light .bg-surface,
+        html.theme-light .bg-surface\/50,
+        html.theme-light .bg-surface\/75 {
+            background: #ffffff !important;
+        }
+
+        html.theme-light .bg-cyan-950\/20,
+        html.theme-light .bg-cyan-950\/50,
+        html.theme-light .bg-cyan-950\/80 { background: #ecfeff !important; }
+        html.theme-light .bg-purple-950\/80 { background: #f3e8ff !important; }
+        html.theme-light .bg-emerald-950\/20 { background: #ecfdf5 !important; }
+        html.theme-light .bg-amber-950\/10,
+        html.theme-light .bg-amber-950\/40 { background: #fffbeb !important; }
+        html.theme-light .bg-rose-900\/60,
+        html.theme-light .bg-rose-950\/20,
+        html.theme-light .bg-rose-950\/40 { background: #fff1f2 !important; }
+
+        html.theme-light .border-surfaceBorder { border-color: var(--clean-border) !important; }
+
+        html.theme-light input,
+        html.theme-light textarea,
+        html.theme-light select {
+            background: #ffffff !important;
+            color: var(--clean-text) !important;
+            border-color: var(--clean-border) !important;
+            box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+
+        html.theme-light input::placeholder,
+        html.theme-light textarea::placeholder { color: #64748b !important; }
+        html.theme-light input:focus,
+        html.theme-light textarea:focus,
+        html.theme-light select:focus {
+            border-color: var(--clean-blue) !important;
+            box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14) !important;
+        }
+
+        html.theme-light .type-btn {
+            background: #ffffff !important;
+            color: var(--clean-muted) !important;
+            border-color: var(--clean-border) !important;
+        }
+
+        html.theme-light .type-btn:hover { background: var(--clean-blue-soft) !important; color: #174ea6 !important; }
+
+        /* Keep white text intact on all solid colored buttons */
+        html.theme-light .type-btn.bg-emerald-600,
+        html.theme-light #submitBtn,
+        html.theme-light .bg-blue-600,
+        html.theme-light .bg-blue-700,
+        html.theme-light .bg-emerald-600,
+        html.theme-light .bg-emerald-700,
+        html.theme-light .bg-emerald-800,
+        html.theme-light .bg-cyan-600,
+        html.theme-light .bg-indigo-600,
+        html.theme-light .bg-indigo-700,
+        html.theme-light .bg-purple-600 {
+            color: #ffffff !important;
+        }
+        html.theme-light .type-btn.bg-emerald-600,
+        html.theme-light #submitBtn {
+            background: var(--clean-blue) !important;
+            box-shadow: 0 1px 2px rgba(26, 115, 232, 0.24) !important;
+        }
+        html.theme-light #submitBtn:hover { background: #1769d1 !important; }
+
+        html.theme-light nav { background: #f1f3f4 !important; border-color: var(--clean-border) !important; }
+        html.theme-light nav button.bg-emerald-600 { background: var(--clean-blue) !important; color: #ffffff !important; }
+        html.theme-light nav button.bg-emerald-600 span { color: #ffffff !important; }
+        html.theme-light nav button:not(.bg-emerald-600) { color: var(--clean-muted) !important; }
+
+        html.theme-light .glow-emerald,
+        html.theme-light .glow-cyan,
+        html.theme-light .glow-purple { box-shadow: none !important; }
+        button { border-radius: 10px; }
+        html.theme-light a { color: var(--clean-blue); }
+        html.theme-light a.bg-blue-600,
+        html.theme-light a.bg-emerald-600,
+        html.theme-light a.bg-indigo-600 { color: #ffffff !important; }
+
+        html.theme-light #statusContainer { border-color: #93c5fd !important; background: #eff6ff !important; }
+        html.theme-light #statusText { color: #1e40af !important; }
+
+        html.theme-light .result-card {
+            border-color: var(--clean-border) !important;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+        }
+
+        .clean-section-label {
+            color: var(--clean-muted);
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .clean-trust-card {
+            display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px;
+            background: #fff; border: 1px solid var(--clean-border); border-radius: 14px;
+            box-shadow: 0 1px 2px rgba(60,64,67,.05);
+        }
+        .clean-trust-card strong { display: block; color: var(--clean-text); font-size: 12px; font-weight: 700; }
+        .clean-trust-card small { display: block; color: var(--clean-muted); font-size: 10px; line-height: 1.35; margin-top: 2px; }
+        .trust-dot { width: 8px; height: 8px; border-radius: 999px; margin-top: 4px; flex: 0 0 auto; }
+        .trust-blue { background: #1a73e8; } .trust-green { background: #188038; } .trust-amber { background: #f9ab00; }
+        .system-status-card { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; padding: 8px 14px; background: rgba(255,255,255,.82); border: 1px solid var(--clean-border); border-radius: 999px; color: var(--clean-muted); font-size: 9px; font-weight: 700; letter-spacing: .07em; box-shadow: 0 1px 2px rgba(60,64,67,.04); }
+        .system-status-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .system-status-divider { width: 1px; height: 13px; background: var(--clean-border); }
+        .status-pulse { width: 7px; height: 7px; border-radius: 999px; background: #188038; box-shadow: 0 0 0 3px #e6f4ea; }
+        .status-icon { color: #188038; font-size: 11px; }
+        .system-diagnostics-btn { border: 1px solid var(--clean-border); background: #fff; color: #1a73e8; border-radius: 999px; padding: 4px 9px; font-size: 9px; font-weight: 700; letter-spacing: .03em; }
+        .diagnostics-card { background: #fff; border: 1px solid var(--clean-border); border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(60,64,67,.08); }
+        .diagnostic-tile { border: 1px solid #e5e7eb; background: #f8fafd; border-radius: 10px; padding: 9px; }
+        .diagnostic-ok { color: #188038; } .diagnostic-warn { color: #b06000; }
+        .quality-chip { display: inline-flex; gap: 4px; padding: 4px 7px; border: 1px solid #dfe3e8; background: #f8fafd; border-radius: 7px; color: #5f6368; }
+        .quality-chip b { color: #202124; }
+        .provenance-details {
+            border: 1px solid #dfe3e8;
+            background: #f8fafd;
+            border-radius: 10px;
+            padding: 6px 10px;
+        }
+        .provenance-summary {
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #3c4043;
+            border-radius: 6px;
+        }
+        .provenance-summary::-webkit-details-marker { display: none; }
+        .provenance-summary:focus-visible {
+            outline: 2px solid var(--clean-blue);
+            outline-offset: 2px;
+        }
+        .provenance-chevron { font-size: 9px; color: #5f6368; flex-shrink: 0; }
+        .provenance-details[open] .provenance-chevron { transform: rotate(180deg); }
+        .provenance-grid {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #e5e7eb;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 6px;
+            font-size: 11px;
+        }
+        .provenance-row {
+            display: grid;
+            grid-template-columns: minmax(96px, 118px) minmax(0, 1fr);
+            gap: 8px;
+            align-items: start;
+        }
+        .provenance-label { color: #5f6368; font-weight: 600; }
+        .provenance-value {
+            color: #202124;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            white-space: normal;
+        }
+        .provenance-note {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed #dadce0;
+            font-size: 10px;
+            color: #5f6368;
+            line-height: 1.4;
+        }
+        @media (max-width: 480px) {
+            .provenance-row { grid-template-columns: 1fr; gap: 2px; }
+        }
+        @media print {
+            .provenance-details { background: #ffffff !important; border-color: #cbd5e1 !important; }
+        }
+
+        main { max-width: 1280px !important; }
+        #viewRecon, #viewVault { gap: 24px; }
+        #mainSearchCard { margin-top: 18px; }
+        #mainSearchCard form { max-width: 760px; margin-left: auto; margin-right: auto; }
+        #typeSelector { padding: 4px; border-radius: 14px; }
+        html.theme-light #typeSelector { background: #f8fafd; }
+        #typeSelector .type-btn { min-height: 34px; }
+        #queryInput { min-height: 52px; font-size: 14px; border-radius: 14px !important; }
+        #submitBtn { min-height: 48px; border-radius: 12px !important; }
+        #resultsContainer > .glass-panel,
+        #resultsContainer .result-card,
+        #resultsContainer .glass-panel { border-radius: 16px !important; }
+        #resultsContainer h2, #resultsContainer h3 { letter-spacing: -0.02em; }
+        html.theme-light #resultsContainer .bg-surface:hover,
+        html.theme-light #viewVault .bg-surface:hover { background: #f1f3f4 !important; }
+        #resultsContainer button, #viewVault button { transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+        #resultsContainer button:hover, #viewVault button:hover { transform: translateY(-1px); }
+        html.theme-light #cardsViewBtn,
+        html.theme-light #imagesViewBtn,
+        html.theme-light #graphViewBtn,
+        html.theme-light #deepSearchBtn,
+        html.theme-light #exportCsvBtn,
+        html.theme-light #exportHollowboatBtn,
+        html.theme-light #exportStixBtn,
+        html.theme-light #exportPdfDirectBtn,
+        html.theme-light #printReportBtn,
+        html.theme-light #exportMdBtn,
+        html.theme-light #exportBtn { color: var(--clean-text) !important; }
+        html.theme-light #cardsViewBtn.bg-emerald-700,
+        html.theme-light #imagesViewBtn.bg-emerald-700,
+        html.theme-light #graphViewBtn.bg-emerald-700 { background: var(--clean-blue) !important; color: #fff !important; border-color: var(--clean-blue) !important; }
+        #filterInput { min-height: 40px; border-radius: 10px !important; }
+        html.theme-light #graphContainer,
+        html.theme-light #cytoscapeGraph { background: #f8fafd !important; }
+        #viewVault > .glass-panel { max-width: 1080px; margin: 18px auto 0; }
+        html.theme-light #vaultTableBody tr:hover { background: #f8fafd; }
+        html.theme-light footer { background: #ffffff; border-color: var(--clean-border) !important; color: var(--clean-muted) !important; }
+        html.theme-light #opsecBadge,
+        html.theme-light #coverageLabel { background: #f8fafd !important; color: var(--clean-muted) !important; }
+
+        /* Obsidian Dark Mode refinements (high-contrast AA+ across all surfaces & devices) */
+        html.theme-dark body {
+            background-color: #070a10 !important;
+            color: #e2e8f0 !important;
+        }
+        html.theme-dark header {
+            background: rgba(13, 19, 31, 0.94) !important;
+            border-color: #243247 !important;
+        }
+        html.theme-dark .glass-panel {
+            background: rgba(13, 19, 31, 0.94) !important;
+            border-color: #243247 !important;
+        }
+        html.theme-dark .border-surfaceBorder { border-color: #243247 !important; }
+
+        /* Prevent dark-on-dark muted labels in dark mode */
+        html.theme-dark .text-slate-400,
+        html.theme-dark .text-slate-500 { color: #94a3b8 !important; }
+        html.theme-dark .text-slate-600 { color: #cbd5e1 !important; }
+        html.theme-dark .text-slate-700,
+        html.theme-dark .text-slate-800 { color: #e2e8f0 !important; }
+        html.theme-dark input,
+        html.theme-dark textarea,
+        html.theme-dark select {
+            background: #0b1120 !important;
+            color: #f1f5f9 !important;
+            border-color: #2b3b54 !important;
+        }
+        html.theme-dark input::placeholder,
+        html.theme-dark textarea::placeholder { color: #94a3b8 !important; }
+
+        /* Convert hardcoded light Tailwind panels/badges in dark mode */
+        html.theme-dark .bg-white,
+        html.theme-dark .bg-slate-100,
+        html.theme-dark .bg-slate-200 { background: #111a2c !important; }
+        html.theme-dark .bg-blue-50,
+        html.theme-dark .bg-blue-50\/50,
+        html.theme-dark .bg-blue-100 { background: rgba(30, 58, 138, 0.28) !important; }
+        html.theme-dark .bg-indigo-50,
+        html.theme-dark .bg-indigo-50\/40,
+        html.theme-dark .bg-indigo-100 { background: rgba(49, 46, 129, 0.28) !important; }
+        html.theme-dark .bg-emerald-50 { background: rgba(6, 78, 59, 0.3) !important; }
+        html.theme-dark .bg-amber-50,
+        html.theme-dark .bg-amber-100 { background: rgba(120, 53, 15, 0.3) !important; }
+        html.theme-dark .bg-cyan-50,
+        html.theme-dark .bg-cyan-100 { background: rgba(22, 78, 99, 0.3) !important; }
+
+        html.theme-dark .text-blue-700 { color: #60a5fa !important; }
+        html.theme-dark .text-indigo-600,
+        html.theme-dark .text-indigo-700 { color: #a5b4fc !important; }
+        html.theme-dark .text-emerald-700 { color: #34d399 !important; }
+        html.theme-dark .text-amber-700 { color: #fbbf24 !important; }
+        html.theme-dark .text-cyan-700 { color: #22d3ee !important; }
+        html.theme-dark .text-rose-600 { color: #fb7185 !important; }
+
+        html.theme-dark .clean-section-label { color: #94a3b8; }
+        html.theme-dark .clean-trust-card {
+            background: rgba(13, 19, 31, 0.92);
+            border-color: #243247;
+        }
+        html.theme-dark .clean-trust-card strong { color: #f8fafc; }
+        html.theme-dark .clean-trust-card small { color: #cbd5e1; }
+        html.theme-dark .system-status-card {
+            background: rgba(13, 19, 31, 0.92);
+            border-color: #243247;
+            color: #cbd5e1;
+        }
+        html.theme-dark .system-status-divider { background: #243247; }
+        html.theme-dark .system-diagnostics-btn {
+            background: #111a2c;
+            border-color: #2b3b54;
+            color: #34d399;
+        }
+        html.theme-dark .diagnostics-card {
+            background: #0d131f;
+            border-color: #243247;
+            color: #e2e8f0;
+        }
+        html.theme-dark .diagnostics-card h2 { color: #f8fafc !important; }
+        html.theme-dark .diagnostic-tile {
+            background: #070a10;
+            border-color: #243247;
+            color: #e2e8f0;
+        }
+        html.theme-dark .diagnostic-ok { color: #34d399; }
+        html.theme-dark .diagnostic-warn { color: #fbbf24; }
+        html.theme-dark .quality-chip {
+            background: #070a10;
+            border-color: #243247;
+            color: #cbd5e1;
+        }
+        html.theme-dark .quality-chip b { color: #f8fafc; }
+        html.theme-dark .provenance-details {
+            background: rgba(7, 10, 16, 0.85);
+            border-color: #243247;
+        }
+        html.theme-dark .provenance-summary { color: #e2e8f0; }
+        html.theme-dark .provenance-summary:focus-visible { outline-color: #10b981; }
+        html.theme-dark .provenance-chevron { color: #cbd5e1; }
+        html.theme-dark .provenance-grid { border-top-color: #243247; }
+        html.theme-dark .provenance-label { color: #94a3b8; }
+        html.theme-dark .provenance-value { color: #f1f5f9; }
+        html.theme-dark .provenance-note { border-top-color: #243247; color: #94a3b8; }
+        html.theme-dark #vaultTableBody tr:hover { background: rgba(255, 255, 255, 0.04); }
+        @media (max-width: 768px) {
+            header { padding-left: 14px !important; padding-right: 14px !important; }
+            header > div:first-child { gap: 8px; }
+            header .mono.text-slate-100 { font-size: 0.9rem; }
+            #mainSearchCard { padding: 22px 16px !important; margin-top: 6px; }
+            #mainSearchCard h1 { font-size: 1.8rem; line-height: 1.15; }
+            #typeSelector { justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
+            #typeSelector .type-btn { flex: 0 0 auto; }
+            #resultsContainer { gap: 18px; }
+            .system-status-card { justify-content: flex-start; border-radius: 14px; gap: 8px; }
+            .system-status-divider { display: none; }
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col justify-between antialiased selection:bg-emerald-500 selection:text-slate-950">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-surfaceBorder bg-surface/75 backdrop-blur-md sticky top-0 z-50 px-6 py-3.5 flex justify-between items-center transition">
+        <div class="flex items-center space-x-6">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="switchNav('recon')">
+                <div class="relative flex items-center justify-center">
+                    <div class="h-3.5 w-3.5 bg-emerald-500 rounded-full animate-ping opacity-75"></div>
+                    <div class="absolute h-2.5 w-2.5 bg-emerald-400 rounded-full"></div>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-lg font-extrabold tracking-wider mono text-slate-100 flex items-center gap-2">
+                        KeryxOSINT <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">LOCAL SUITE v4.1</span>
+                    </span>
+                    <span class="text-[10px] text-slate-500 mono -mt-0.5">PRIVATE · EVIDENCE-FIRST · PUBLIC-SOURCE RESEARCH</span>
+                </div>
+            </div>
+
+            <!-- Tab Switcher Navigation -->
+            <nav class="hidden md:flex items-center space-x-1 bg-obsidian/80 border border-surfaceBorder p-1 rounded-xl mono text-xs">
+                <button type="button" id="tabReconBtn" onclick="switchNav('recon')"
+                    class="px-3.5 py-1.5 rounded-lg font-semibold bg-emerald-600 text-slate-950 transition flex items-center gap-1.5">
+                    <span>⚡</span> Reconnaissance
+                </button>
+                <button type="button" id="tabVaultBtn" onclick="switchNav('vault')"
+                    class="px-3.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface transition flex items-center gap-1.5">
+                    <span>📂</span> Investigation Vault <span id="vaultBadgeCount" class="text-[10px] bg-slate-800 px-1.5 py-0.2 rounded-full text-slate-300">0</span>
+                </button>
+            </nav>
+        </div>
+
+        <div class="flex items-center space-x-3 text-xs mono">
+            <!-- FTS5 Vault Quick Search (Ctrl+K) -->
+            <div id="vaultQuickSearchWrap" class="relative hidden lg:block">
+                <input type="text" id="vaultQuickSearchInput" placeholder="Search Vault FTS5 (Ctrl+K)..."
+                    class="w-56 bg-obsidian border border-surfaceBorder focus:border-emerald-500 rounded-lg px-3 py-1.5 text-[11px] mono text-slate-200 placeholder-slate-500 focus:outline-none transition">
+                <div id="vaultQuickSearchResults" class="hidden absolute right-0 mt-1.5 w-96 max-h-80 overflow-y-auto glass-panel rounded-xl border border-emerald-500/40 shadow-2xl p-2 space-y-1 z-50"></div>
+            </div>
+            <!-- OPSEC Egress IP & Proxy Status -->
+            <div id="opsecBadge" class="hidden sm:inline-flex items-center gap-1.5 bg-surface px-3 py-1.5 rounded-lg border border-surfaceBorder text-[11px] text-slate-300">
+                <span id="opsecDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="opsecText">Detecting Egress...</span>
+            </div>
+            <div id="coverageLabel" class="hidden sm:inline-block text-slate-400 bg-surface px-3 py-1.5 rounded-lg border border-surfaceBorder text-[11px]">
+                Loading 675+ public-source collectors...
+            </div>
+            <button type="button" id="themeToggleBtn" onclick="toggleTheme()" title="Switch light / dark theme" aria-label="Switch color theme" aria-pressed="false"
+                class="px-2.5 py-1.5 bg-surface hover:bg-slate-800 border border-surfaceBorder rounded-lg text-slate-300 hover:text-white transition inline-flex items-center gap-1.5 text-[11px]">
+                <span id="themeToggleIcon" aria-hidden="true">🌙</span>
+                <span id="themeToggleLabel">Dark</span>
+            </button>
+            <button onclick="refreshVaultList()" title="Refresh Case Vault" class="p-1.5 bg-surface hover:bg-slate-800 border border-surfaceBorder rounded-lg text-slate-400 hover:text-slate-200 transition">
+                ↻
+            </button>
+        </div>
+    </header>
+
+    <div id="systemStatusStrip" class="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4" aria-label="System status">
+        <div class="system-status-card">
+            <div class="system-status-item"><span class="status-pulse"></span><span id="systemModeLabel">LOCAL WORKSTATION</span></div>
+            <div class="system-status-divider"></div>
+            <div class="system-status-item"><span class="status-icon">✓</span><span>PUBLIC SOURCES ONLY</span></div>
+            <div class="system-status-divider"></div>
+            <div class="system-status-item"><span class="status-icon">◈</span><span id="systemCollectorLabel">COLLECTORS LOADING</span></div>
+            <div class="system-status-divider hidden sm:block"></div>
+            <div class="system-status-item hidden sm:flex"><span class="status-icon">⌁</span><span>PROVENANCE ENABLED</span></div>
+            <button type="button" id="openDiagnosticsBtn" class="system-diagnostics-btn">Diagnostics</button>
+        </div>
+    </div>
+
+    <div id="diagnosticsPanel" class="hidden max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+        <div class="diagnostics-card">
+            <div class="flex items-center justify-between gap-3 mb-3">
+                <div><h2 class="text-sm font-bold text-slate-800">Runtime diagnostics</h2><p class="text-[11px] text-slate-500">Local readiness, optional services, cache pressure, and source throttling.</p></div>
+                <button type="button" id="refreshDiagnosticsBtn" class="text-xs text-blue-700 font-semibold">Refresh</button>
+            </div>
+            <div id="diagnosticsGrid" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10px] mono"></div>
+            <div id="diagnosticsDetails" class="mt-3 pt-3 border-t border-slate-200 text-[10px] text-slate-500 mono"></div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-grow w-full space-y-8">
+
+        <!-- ============================================================== -->
+        <!-- VIEW 1: RECON ACTIVE WORKSPACE -->
+        <!-- ============================================================== -->
+        <section id="viewRecon" class="space-y-8">
+            <!-- Search & Control Card -->
+            <div id="mainSearchCard" class="glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl max-w-4xl mx-auto border border-surfaceBorder glow-emerald transition-all">
+                <div class="text-center mb-6">
+                    <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-2">
+                        Deep Digital Footprint Recon
+                    </h1>
+                        <p class="text-slate-400 text-xs sm:text-sm max-w-xl mx-auto">
+                        Search public sources, review evidence, and build a traceable investigation in three clear stages: <span class="text-emerald-400 font-semibold">SCAN</span> &rarr; <span class="text-cyan-400 font-semibold">DEEP SCAN</span> &rarr; <span class="text-purple-400 font-semibold">ADVANCED</span>.
+                    </p>
+                </div>
+
+                <!-- Search Type Selector -->
+                <div class="flex flex-wrap justify-center gap-2 mb-5" id="typeSelector">
+                    <button type="button" data-type="auto" class="type-btn bg-emerald-600 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs mono transition shadow">Auto-Detect</button>
+                    <button type="button" data-type="username" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">Username (Social + Git)</button>
+                    <button type="button" data-type="email" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">Email (Accounts + CT)</button>
+                    <button type="button" data-type="phone" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">Phone (HLR + VoIP Check)</button>
+                    <button type="button" data-type="domain" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">🌐 Domain / Website</button>
+                    <button type="button" data-type="batch" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">📋 Batch / Bulk</button>
+                    <button type="button" data-type="combo" class="type-btn bg-surface hover:bg-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl text-xs mono border border-surfaceBorder transition">🎯 All-in-One</button>
+                </div>
+
+                <!-- Input Form -->
+                <form id="searchForm" class="space-y-3">
+                    <!-- Single Input Box (for auto, username, email, phone, domain) -->
+                    <div id="singleInputContainer" class="flex flex-col sm:flex-row gap-3">
+                        <div class="relative flex-grow">
+                        <input type="text" id="queryInput" placeholder="Search a username, email, phone, profile URL, or domain..."
+                                class="w-full bg-obsidian/90 border border-surfaceBorder rounded-2xl px-5 py-3.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono transition">
+                        </div>
+                    </div>
+
+                    <!-- Batch / Bulk Input Box (Up to 20 targets, one per line) -->
+                    <div id="batchInputContainer" class="hidden space-y-2">
+                        <div class="text-[11px] text-slate-400 mono text-center mb-1">
+                            Enter multiple search targets (one per line, up to 20): usernames, profile URLs, emails, phones, or domains:
+                        </div>
+                        <textarea id="batchQueryInput" rows="5" placeholder="torvalds&#10;https://www.instagram.com/someuser/?igsh=123&#10;example.com&#10;user@domain.com&#10;+14155552671"
+                            class="w-full bg-obsidian/90 border border-surfaceBorder rounded-2xl p-4 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono transition"></textarea>
+                    </div>
+
+                    <!-- Combo Multi-Input Box (for All-in-One Username + Email + Phone) -->
+                    <div id="comboInputContainer" class="hidden space-y-2">
+                        <div class="text-[11px] text-slate-400 mono text-center mb-1">
+                            Enter any combination below (all fields optional — enter one, two, or all three to scan across all websites, profiles, and bios):
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input type="text" id="comboUsername" placeholder="Username / Handle (optional)"
+                                class="w-full bg-obsidian/90 border border-surfaceBorder rounded-2xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono transition">
+                            <input type="email" id="comboEmail" placeholder="Email Address (optional)"
+                                class="w-full bg-obsidian/90 border border-surfaceBorder rounded-2xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono transition">
+                            <input type="text" id="comboPhone" placeholder="Phone +country code (optional)"
+                                class="w-full bg-obsidian/90 border border-surfaceBorder rounded-2xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono transition">
+                        </div>
+                    </div>
+
+                    <!-- Primary Action & State Machine Buttons -->
+                    <div class="flex items-center justify-center gap-3 pt-2">
+                        <button type="submit" id="submitBtn"
+                            class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-extrabold px-8 py-3.5 rounded-2xl text-sm transition flex items-center justify-center min-w-[160px] shadow-lg shadow-emerald-950/50 uppercase mono tracking-wider">
+                            SCAN
+                        </button>
+                        <button type="button" id="resetBtn" onclick="resetSearchUI()"
+                            class="hidden bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder font-bold px-5 py-3.5 rounded-2xl text-xs transition mono">
+                            NEW SCAN
+                        </button>
+                    </div>
+                    <label class="flex items-start gap-2.5 max-w-2xl mx-auto pt-2 text-[11px] text-slate-500 leading-relaxed cursor-pointer">
+                        <input type="checkbox" id="authorizedUseCheck" class="mt-0.5 h-4 w-4 rounded border-surfaceBorder accent-blue-600" />
+                        <span>I confirm this search is for lawful, authorized research using public sources. Results are leads to review, not proof of identity.</span>
+                    </label>
+                    <div id="scanGuardMessage" class="hidden text-center text-[11px] text-rose-600 mono">Please confirm authorized use before starting a scan.</div>
+                </form>
+                <div class="mt-5 pt-4 border-t border-surfaceBorder/70">
+                    <button type="button" id="togglePdfInvestigation" class="mx-auto flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-blue-700 transition">
+                        <span>▣</span> Investigate a PDF with selected keywords
+                    </button>
+                    <div id="pdfInvestigationPanel" class="hidden mt-4 rounded-2xl border border-blue-100 bg-blue-50/50 p-4 text-left space-y-4">
+                        <div>
+                            <div class="text-sm font-bold text-slate-800">Document investigation</div>
+                            <p class="text-[11px] text-slate-500 mt-1">Upload a text-based PDF, review suggested terms, then choose keywords for each scan stage.</p>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                            <input type="file" id="pdfFileInput" accept="application/pdf" class="text-xs flex-1" />
+                            <button type="button" id="preparePdfBtn" class="bg-white border border-blue-200 text-blue-700 px-3 py-2 rounded-lg text-xs font-bold">Read PDF</button>
+                        </div>
+                        <div id="pdfFileMeta" class="hidden text-[10px] text-slate-500 mono"></div>
+                        <div id="pdfKeywordFields" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <label class="text-[11px] text-slate-600"><span class="font-bold">SCAN keywords</span><input id="pdfScanKeywords" class="mt-1 w-full rounded-lg px-3 py-2 text-xs" placeholder="company, person, domain" /></label>
+                            <label class="text-[11px] text-slate-600"><span class="font-bold">DEEP keywords</span><input id="pdfDeepKeywords" class="mt-1 w-full rounded-lg px-3 py-2 text-xs" placeholder="names, aliases, projects" /></label>
+                            <label class="text-[11px] text-slate-600"><span class="font-bold">ADVANCED keywords</span><input id="pdfDarkKeywords" class="mt-1 w-full rounded-lg px-3 py-2 text-xs" placeholder="relationships, risks" /></label>
+                        </div>
+                        <button type="button" id="startPdfScanBtn" class="hidden w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-xs font-bold">Start PDF investigation</button>
+                        <div id="pdfPreview" class="hidden max-h-28 overflow-y-auto rounded-lg bg-white border border-blue-100 p-3 text-[10px] text-slate-500 whitespace-pre-wrap"></div>
+                    </div>
+                </div>
+                <div class="mt-4 pt-4 border-t border-surfaceBorder/70">
+                    <button type="button" id="toggleImageEvidence" class="mx-auto flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-blue-700 transition">
+                        <span>◉</span> Compare a profile picture with up to 5 photos
+                    </button>
+                    <div id="imageEvidencePanel" class="hidden mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 text-left space-y-4">
+                        <div>
+                            <div class="text-sm font-bold text-slate-800">Image evidence workspace</div>
+                            <p class="text-[11px] text-slate-500 mt-1">SHA-256 checks exact file identity. dHash estimates visual similarity across resized or compressed images.</p>
+                        </div>
+                        <label class="block text-[11px] text-slate-600"><span class="font-bold">Profile / target image</span><input type="file" id="profileImageInput" accept="image/*" class="mt-1 w-full text-xs" /></label>
+                        <label class="block text-[11px] text-slate-600"><span class="font-bold">Or paste public Image URL</span><input type="url" id="imageUrlInput" placeholder="https://example.com/photo.jpg" class="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white text-slate-800" /></label>
+                        <label class="block text-[11px] text-slate-600"><span class="font-bold">Compare with normal photos (optional, up to 5)</span><input type="file" id="photoImagesInput" accept="image/*" multiple class="mt-1 w-full text-xs" /></label>
+                        <button type="button" id="analyzeImagesBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-xs font-bold">Analyze image, EXIF &amp; search internet (SHA-256)</button>
+                        <div id="imageAnalysisResult" class="hidden space-y-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Evidence guidance">
+                <div class="clean-trust-card"><span class="trust-dot trust-blue"></span><div><strong>Observed</strong><small>Directly returned by a public source</small></div></div>
+                <div class="clean-trust-card"><span class="trust-dot trust-green"></span><div><strong>Corroborated</strong><small>Supported by multiple independent signals</small></div></div>
+                <div class="clean-trust-card"><span class="trust-dot trust-amber"></span><div><strong>Lead</strong><small>Useful for review, not a confirmed match</small></div></div>
+            </div>
+
+            <!-- Live Scanning Progress State -->
+            <div id="statusContainer" class="hidden max-w-4xl mx-auto glass-panel rounded-2xl p-5 border border-emerald-500/30 flex items-center justify-between shadow-xl">
+                <div class="flex items-center space-x-4">
+                    <div id="statusSpinner" class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-emerald-500 border-t-transparent"></div>
+                    <div>
+                        <div id="statusText" role="status" aria-live="polite" class="mono text-xs sm:text-sm font-semibold text-emerald-400">Initializing reconnaissance...</div>
+                        <div id="statusSubtext" aria-live="polite" class="text-[11px] text-slate-500 mono mt-0.5">Streaming real-time leads across intelligence vectors...</div>
+                    </div>
+                </div>
+                <button type="button" id="cancelBtn" class="text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 px-3.5 py-1.5 rounded-xl mono transition">
+                    Abort Scan
+                </button>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- RESULTS DOSSIER CONTAINER -->
+            <!-- ============================================================== -->
+            <div id="resultsContainer" class="hidden space-y-8">
+
+                <!-- Header Actions Bar -->
+                <div class="glass-panel rounded-2xl p-5 border border-surfaceBorder space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-4">
+                        <div>
+                            <div class="flex items-center gap-2.5">
+                                <h2 class="text-xl font-bold tracking-tight text-white">Target Intelligence Dossier</h2>
+                                <span id="matchCount" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs px-3 py-1 rounded-full mono font-semibold">0 Matches</span>
+                                <span id="pipelineStageBadge" class="bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs px-3 py-1 rounded-full mono font-semibold uppercase">STAGE 1: SCAN</span>
+                            </div>
+                            <p id="targetSubtitle" class="text-xs text-slate-400 mono mt-1"></p>
+                            <div id="evidenceHashBox" class="text-[10px] text-slate-500 mono mt-1 flex items-center gap-1.5">
+                                <span>SHA-256 INTEGRITY:</span>
+                                <span id="evidenceHashVal" class="text-slate-400 select-all"></span>
+                            </div>
+                            <div id="qualitySummaryBox" class="hidden mt-2 flex flex-wrap gap-2 text-[10px] mono" aria-label="Evidence quality summary"></div>
+                        </div>
+
+                        <!-- Toolbar Actions -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="cardsViewBtn" class="bg-emerald-700 text-white text-xs px-3.5 py-2 rounded-xl mono font-semibold transition">Cards</button>
+                            <button type="button" id="imagesViewBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition">Images</button>
+                            <button type="button" id="graphViewBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition">Entity Graph</button>
+                            <button type="button" id="deepSearchBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition" title="Follow discovered secondary identifiers">Deep Pivot</button>
+                            <button type="button" id="exportCsvBtn" onclick="exportDossierCsv()" class="bg-surface hover:bg-slate-800 text-emerald-300 border border-emerald-500/30 text-xs px-3.5 py-2 rounded-xl mono transition flex items-center gap-1.5 font-semibold"><span>📊</span> CSV</button>
+                            <button type="button" id="exportHollowboatBtn" onclick="exportHollowboatDossier()" class="bg-surface hover:bg-slate-800 text-amber-300 border border-amber-500/40 text-xs px-3.5 py-2 rounded-xl mono transition flex items-center gap-1.5 font-semibold"><span>🛡️</span> Hollowboat Dossier</button>
+                            <button type="button" id="exportStixBtn" onclick="exportStixBundle()" class="bg-surface hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-xs px-3.5 py-2 rounded-xl mono transition flex items-center gap-1.5 font-semibold"><span>🕸️</span> STIX 2.1</button>
+                            <button type="button" id="exportPdfDirectBtn" onclick="exportDossierPdf()" class="bg-surface hover:bg-slate-800 text-rose-300 border border-rose-500/30 text-xs px-3.5 py-2 rounded-xl mono transition flex items-center gap-1.5 font-semibold"><span>📄</span> Export PDF</button>
+                            <button type="button" id="printReportBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition">Print</button>
+                            <button type="button" id="exportMdBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition">Markdown</button>
+                            <button type="button" id="exportBtn" class="bg-surface hover:bg-slate-800 text-slate-200 border border-surfaceBorder text-xs px-3.5 py-2 rounded-xl mono transition">Export JSON</button>
+                        </div>
+                    </div>
+
+                    <!-- 1-Click Search Dork Links -->
+                    <div id="dorkLinksBar" class="pt-3 border-t border-surfaceBorder/80 flex flex-wrap items-center gap-2 text-xs mono">
+                        <span class="text-[11px] text-slate-400 font-semibold flex items-center gap-1"><span>🔍</span> OSINT Dorks:</span>
+                        <a id="dorkExact" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 text-slate-300 hover:text-white border border-surfaceBorder transition text-[11px]">Exact Phrase</a>
+                        <a id="dorkLinkedIn" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 text-cyan-300 hover:text-white border border-surfaceBorder transition text-[11px]">LinkedIn Profile</a>
+                        <a id="dorkGitHub" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 text-emerald-300 hover:text-white border border-surfaceBorder transition text-[11px]">GitHub Records</a>
+                        <a id="dorkPdf" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-slate-800 text-amber-300 hover:text-white border border-surfaceBorder transition text-[11px]">PDF Documents</a>
+                    </div>
+                </div>
+
+                <!-- Re-Scan Baseline Diff Alert Banner -->
+                <div id="rescanDiffBanner" class="hidden glass-panel rounded-2xl p-4 border border-cyan-500/40 bg-cyan-950/20 text-xs mono flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-base text-cyan-400">✨</span>
+                        <span id="rescanDiffText" class="text-slate-200 font-semibold">Re-Scan completed against prior vault baseline.</span>
+                    </div>
+                    <span id="rescanNewCountBadge" class="bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] px-2.5 py-0.5 rounded-full font-bold">0 NEW IDENTITIES</span>
+                </div>
+
+                <!-- Top 20 Entity & Keyword Pivot Panel (Part 1 Feature 2) -->
+                <div id="topKeywordsBar" class="hidden glass-panel rounded-2xl p-4 border border-purple-500/30">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center gap-2 text-xs font-bold text-purple-400 uppercase tracking-wider mono">
+                            <span>🔑</span> Top 20 Entity & Keyword Pivots (<span id="topKeywordsCount">0</span>)
+                        </div>
+                        <span class="text-[10px] text-slate-500 mono">Ranked high-signal entities · 1-click targeted pivot merges into parent report</span>
+                    </div>
+                    <div id="topKeywordsList" class="flex flex-wrap gap-2 text-xs mono">
+                        <!-- Dynamic keyword chips with individual Scan This and Dismiss (x) buttons -->
+                    </div>
+                </div>
+
+                <!-- Discovered Bio Emails & Links Harvester Bar -->
+                <div id="discoveredPivotsBar" class="hidden glass-panel rounded-2xl p-4 border border-emerald-500/30">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center gap-2 text-xs font-bold text-emerald-400 uppercase tracking-wider mono">
+                            <span>⚡</span> Discovered Emails & Links (<span id="discoveredPivotsCount">0</span>)
+                        </div>
+                        <span class="text-[10px] text-slate-500 mono">Extracted from scraped profile bios, headlines & descriptions</span>
+                    </div>
+                    <form id="manualPivotForm" class="flex flex-col sm:flex-row gap-2 mb-3">
+                        <input type="text" id="manualPivotInput"
+                            placeholder="Add custom keyword, email, @handle, or URL to pivot..."
+                            class="flex-1 bg-obsidian border border-emerald-500/30 rounded-lg px-3 py-1.5 text-xs mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+                        <button type="submit" id="manualPivotSubmitBtn"
+                            class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs px-3.5 py-1.5 rounded-lg mono transition whitespace-nowrap">
+                            Add / Pivot
+                        </button>
+                    </form>
+                    <div id="discoveredPivotsList" class="flex flex-wrap gap-2 text-xs mono">
+                        <!-- Dynamic items with 1-click Scan This buttons -->
+                    </div>
+                </div>
+
+                <!-- Instagram Media & Highlights Strip -->
+                <div id="instagramMediaSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder space-y-3">
+                    <div class="flex justify-between items-center border-b border-surfaceBorder pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-pink-400">📸</span>
+                            <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono">Instagram Media & Highlights</h3>
+                            <span id="igAccountBadge" class="text-[10px] bg-pink-500/10 text-pink-300 border border-pink-500/30 px-2 py-0.5 rounded font-bold mono">@user</span>
+                        </div>
+                        <div id="igStatsRow" class="flex items-center gap-3 text-[11px] mono text-slate-400"></div>
+                    </div>
+                    <div id="igMediaGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-1">
+                        <!-- Instagram post/reel thumbnails -->
+                    </div>
+                </div>
+
+                <!-- 1. ABOUT / AI TARGET BRIEFING CARD (ALWAYS FIRST) -->
+                <div id="aboutBriefingSection" class="hidden glass-panel rounded-2xl p-6 border border-emerald-500/40 glow-emerald">
+                    <div class="flex flex-wrap justify-between items-center mb-3 gap-2 border-b border-surfaceBorder pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-base text-emerald-400">✦</span>
+                            <h3 class="text-sm font-bold text-slate-100 uppercase tracking-wider mono" id="aboutBriefingTitle">ABOUT</h3>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="aboutConfidenceBadge" class="text-[10px] px-2.5 py-0.5 rounded-full font-bold mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">CONFIDENCE: 95%</span>
+                            <span id="aboutSourceBadge" class="text-[10px] px-2.5 py-0.5 rounded-full font-bold mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">GOOGLE AI SEARCH BRIEFING</span>
+                            <button type="button" onclick="copyAboutBriefing()" class="text-[10px] bg-surface hover:bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded border border-surfaceBorder mono transition">Copy</button>
+                        </div>
+                    </div>
+                    <div id="aboutBriefingBody" class="text-xs sm:text-sm text-slate-200 leading-relaxed space-y-2 select-text">
+                        <!-- Rendered AI Markdown Briefing -->
+                    </div>
+                    <div id="aboutCitationsBox" class="mt-4 pt-3 border-t border-surfaceBorder hidden">
+                        <span class="text-[10px] text-slate-500 mono uppercase block mb-1.5">Authoritative Cited Sources</span>
+                        <div id="aboutCitationsList" class="flex flex-wrap gap-2 text-xs mono">
+                            <!-- Source link pills -->
+                        </div>
+                    </div>
+                    <div id="utcSleepClockBox" class="mt-4 pt-3 border-t border-surfaceBorder hidden space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] mono">
+                            <span class="font-bold text-cyan-300 uppercase tracking-wider">🕒 24-Hour UTC Activity & Sleep-Clock Profiler</span>
+                            <span id="utcSleepClockMeta" class="text-slate-400"></span>
+                        </div>
+                        <div class="h-28 w-full">
+                            <canvas id="utcSleepClockChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1B. OPTIONAL LOCAL LM STUDIO ANALYST SUMMARY & FOLLOW-UP CHAT (STRICTLY BELOW ABOUT COLUMN) -->
+                <div id="lmstudioAnalystSection" class="hidden glass-panel rounded-2xl p-6 border border-cyan-500/40 space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-surfaceBorder pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-base text-cyan-400">🧠</span>
+                            <h3 class="text-sm font-bold text-slate-100 uppercase tracking-wider mono">Local AI Analyst Summary</h3>
+                        </div>
+                        <span id="lmstudioModelBadge" class="text-[10px] px-2.5 py-0.5 rounded-full font-bold mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">LM STUDIO</span>
+                    </div>
+                    <div id="lmstudioBriefBody" class="text-xs sm:text-sm text-slate-200 leading-relaxed space-y-3 select-text">
+                        <!-- Rendered 3-paragraph cross-card synthesis -->
+                    </div>
+                    <div class="pt-3 border-t border-surfaceBorder space-y-2.5">
+                        <div class="text-[11px] font-bold text-cyan-300 uppercase tracking-wider mono">Ask Follow-Up Questions About This Report</div>
+                        <div id="lmstudioChatHistory" class="max-h-64 overflow-y-auto space-y-2 pr-1 text-xs">
+                            <!-- Multi-turn analyst Q&A messages -->
+                        </div>
+                        <form id="lmstudioChatForm" class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="lmstudioChatInput"
+                                placeholder="Ask about collisions, timezone, breaches, or next pivots..."
+                                class="flex-1 bg-obsidian border border-cyan-500/30 rounded-lg px-3 py-2 text-xs mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+                            <button type="submit" id="lmstudioChatSendBtn"
+                                class="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg mono transition whitespace-nowrap">
+                                Send
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 2. FINGERPRINT INTELLIGENCE AGGREGATIONS (Profile Pics, Banners, Emails, Locations, Names) -->
+                <div id="fingerprintSummarySection" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs mono">
+                        <!-- Profile Pictures Gallery Bar -->
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder lg:col-span-1">
+                            <div class="flex justify-between items-center mb-2.5">
+                                <span class="font-bold text-slate-300 uppercase tracking-wider text-[11px]">Profile pictures (<span id="fpAvatarCount">0</span>)</span>
+                            </div>
+                            <div id="fpAvatarRow" class="flex items-center gap-2 overflow-x-auto py-1">
+                                <!-- Circular avatar thumbnails -->
+                            </div>
+                        </div>
+
+                        <!-- Banners Gallery Bar -->
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder lg:col-span-2">
+                            <div class="flex justify-between items-center mb-2.5">
+                                <span class="font-bold text-slate-300 uppercase tracking-wider text-[11px]">Banners (<span id="fpBannerCount">0</span>)</span>
+                            </div>
+                            <div id="fpBannerRow" class="flex items-center gap-3 overflow-x-auto py-1">
+                                <!-- Rectangular banner thumbnails -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Discovered Emails, Locations, Usernames, Names Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs mono">
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1.5 font-bold uppercase text-[10px]">Emails (<span id="fpEmailCount">0</span>)</span>
+                            <div id="fpEmailList" class="space-y-1 text-slate-200 select-all">
+                                <span class="text-slate-500">None detected</span>
+                            </div>
+                        </div>
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1.5 font-bold uppercase text-[10px]">Locations (<span id="fpLocCount">0</span>)</span>
+                            <div id="fpLocList" class="flex flex-wrap gap-1.5">
+                                <span class="text-slate-500">Unknown</span>
+                            </div>
+                        </div>
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1.5 font-bold uppercase text-[10px]">Usernames (<span id="fpUserCount">0</span>)</span>
+                            <div id="fpUserList" class="flex flex-wrap gap-1.5">
+                                <span class="text-slate-500">None</span>
+                            </div>
+                        </div>
+                        <div class="glass-panel p-4 rounded-2xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1.5 font-bold uppercase text-[10px]">Names (<span id="fpNameCount">0</span>)</span>
+                            <div id="fpNameList" class="flex flex-wrap gap-1.5">
+                                <span class="text-slate-500">None</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. RESOLVED IDENTITY CLUSTER BANNER -->
+                <div id="entityResolutionSection" class="hidden glass-panel rounded-2xl p-6 border border-emerald-500/30">
+                    <div class="flex flex-wrap justify-between items-center mb-4 gap-2 border-b border-surfaceBorder pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></div>
+                            <h3 class="text-sm font-bold text-slate-200 uppercase tracking-wider mono">Resolved Identity Cluster</h3>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="resolutionStatusBadge" class="text-xs px-3 py-1 rounded-lg font-semibold mono">RESOLVED</span>
+                            <span id="avgConfidenceBadge" class="text-xs bg-slate-900 border border-surfaceBorder text-emerald-400 px-3 py-1 rounded-lg font-semibold mono">Confidence: 0%</span>
+                        </div>
+                    </div>
+
+                    <!-- Identity Contradiction & Conflict Alert -->
+                    <div id="entityConflictAlert" class="hidden mb-4 p-4 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs mono">
+                        <div class="flex items-center gap-2 text-rose-400 font-bold mb-1.5">
+                            <span>⚠️</span>
+                            <span class="tracking-wider uppercase">Potential Contradictions / Multiple Individuals Detected</span>
+                        </div>
+                        <div id="entityConflictDetails" class="space-y-1 text-slate-300"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs mono">
+                        <div class="bg-obsidian/70 p-4 rounded-xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1">Associated Real Names</span>
+                            <div id="entityNames" class="text-slate-100 font-semibold text-sm">None discovered</div>
+                        </div>
+                        <div class="bg-obsidian/70 p-4 rounded-xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1">Discovered Emails</span>
+                            <div id="entityEmails" class="text-slate-100 font-semibold text-sm truncate">None</div>
+                        </div>
+                        <div class="bg-obsidian/70 p-4 rounded-xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1">Known Handles</span>
+                            <div id="entityHandles" class="text-slate-100 font-semibold text-sm truncate">None</div>
+                        </div>
+                        <div class="bg-obsidian/70 p-4 rounded-xl border border-surfaceBorder">
+                            <span class="text-slate-500 block mb-1">Associated Locations</span>
+                            <div id="entityLocations" class="text-slate-100 font-semibold text-sm">Unknown</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MULTI-VECTOR INTELLIGENCE SUITE GRID -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                    <!-- Vector A: Telecom & Line Type Intelligence -->
+                    <div id="telecomSection" class="hidden glass-panel rounded-2xl p-5 border border-cyan-500/30">
+                        <div class="flex justify-between items-center mb-3 border-b border-surfaceBorder pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-cyan-400">📞</span>
+                                <h4 class="text-xs font-bold uppercase tracking-wider mono text-cyan-300">Telecom & Line Type Intelligence</h4>
+                            </div>
+                            <span id="telecomRiskBadge" class="text-[10px] px-2.5 py-0.5 rounded font-bold mono">ASSESSED</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs mono mb-3">
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">Classification</span>
+                                <div id="telecomLineType" class="text-cyan-300 font-bold">Mobile</div>
+                            </div>
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">Carrier / Network</span>
+                                <div id="telecomCarrier" class="text-slate-200 truncate">Checking...</div>
+                            </div>
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">HLR Data Source</span>
+                                <div id="telecomProvider" class="text-slate-300 truncate">ITU Database</div>
+                            </div>
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">Jurisdiction</span>
+                                <div id="telecomRegion" class="text-slate-300 truncate">Unknown</div>
+                            </div>
+                        </div>
+                        <div id="telecomNotes" class="text-[11px] text-slate-400 mono bg-obsidian/60 p-2.5 rounded border border-surfaceBorder"></div>
+                    </div>
+
+                    <!-- Vector B: Git Commit Author Forensics -->
+                    <div id="gitForensicsSection" class="hidden glass-panel rounded-2xl p-5 border border-emerald-500/30">
+                        <div class="flex justify-between items-center mb-3 border-b border-surfaceBorder pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-emerald-400">💻</span>
+                                <h4 class="text-xs font-bold uppercase tracking-wider mono text-emerald-300">Git Commit Author Forensics</h4>
+                            </div>
+                            <span class="text-[10px] bg-emerald-500/10 text-emerald-300 px-2.5 py-0.5 rounded font-bold mono">RAW COMMITS</span>
+                        </div>
+                        <div class="text-xs mono space-y-2 mb-3">
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px] mb-1">Hidden Personal Emails Discovered in Commits</span>
+                                <div id="gitEmails" class="text-emerald-400 font-bold select-all">None detected</div>
+                            </div>
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px] mb-1">Committer Identity Names</span>
+                                <div id="gitNames" class="text-slate-200">None detected</div>
+                            </div>
+                        </div>
+                        <div id="gitRepos" class="text-[11px] text-slate-400 mono bg-obsidian/60 p-2.5 rounded border border-surfaceBorder truncate">Active repositories sampled</div>
+                    </div>
+
+                    <!-- Vector C: Temporal Footprint & Timezone Estimation -->
+                    <div id="temporalSection" class="hidden glass-panel rounded-2xl p-5 border border-amber-500/30">
+                        <div class="flex justify-between items-center mb-3 border-b border-surfaceBorder pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-amber-400">🕒</span>
+                                <h4 class="text-xs font-bold uppercase tracking-wider mono text-amber-300">Temporal Activity & Timezone Footprint</h4>
+                            </div>
+                            <span id="temporalConfidence" class="text-[10px] bg-amber-500/10 text-amber-300 px-2.5 py-0.5 rounded font-bold mono">ESTIMATED</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs mono mb-3">
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">Inferred Physical Region</span>
+                                <div id="temporalTz" class="text-amber-300 font-bold">Unknown</div>
+                            </div>
+                            <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder">
+                                <span class="text-slate-500 block text-[10px]">Probable Sleep Window</span>
+                                <div id="temporalSleep" class="text-slate-200">Unknown</div>
+                            </div>
+                        </div>
+                        <!-- Mini 24-hr Bar Activity Chart -->
+                        <div class="bg-obsidian/60 p-2.5 rounded border border-surfaceBorder">
+                            <span class="text-[10px] text-slate-500 mono block mb-1.5">24-Hour UTC Activity Histogram (00:00 - 23:00 UTC)</span>
+                            <div id="temporalChart" class="flex items-end gap-1 h-12 w-full pt-1">
+                                <!-- 24 dynamic bars -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Vector D: Certificate Transparency & Domain Infrastructure -->
+                    <div id="certSection" class="hidden glass-panel rounded-2xl p-5 border border-purple-500/30">
+                        <div class="flex justify-between items-center mb-3 border-b border-surfaceBorder pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-purple-400">🌐</span>
+                                <h4 class="text-xs font-bold uppercase tracking-wider mono text-purple-300">Certificate Transparency (crt.sh)</h4>
+                            </div>
+                            <span id="certCountBadge" class="text-[10px] bg-purple-500/10 text-purple-300 px-2.5 py-0.5 rounded font-bold mono">SUBDOMAINS</span>
+                        </div>
+                        <div class="bg-obsidian/60 p-3 rounded-lg border border-surfaceBorder text-xs mono mb-2">
+                            <span class="text-slate-500 block text-[10px] mb-1">Target Apex Domain</span>
+                            <div id="certDomain" class="text-purple-300 font-bold">None</div>
+                        </div>
+                        <div id="certSubdomains" class="text-[11px] text-slate-300 mono bg-obsidian/60 p-2.5 rounded border border-surfaceBorder max-h-24 overflow-y-auto space-y-1">
+                            <!-- Discovered subdomains -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. VISUAL AVATAR FINGERPRINT CORRELATIONS -->
+                <div id="visualAvatarSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <div class="flex items-center gap-2 mb-4 border-b border-surfaceBorder pb-2.5">
+                        <span class="text-emerald-400">🔍</span>
+                        <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono">Cross-Platform Visual Avatar Fingerprints (dHash Matching)</h3>
+                    </div>
+                    <div id="visualCorrelationsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Dynamic avatar pairs -->
+                    </div>
+                </div>
+
+                <!-- 4. LIVE MESSAGING PLATFORM PRESENCE -->
+                <div id="messagingSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono mb-4">Direct Messaging & Chat Vector Presence</h3>
+                    <div id="messagingGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                        <!-- WhatsApp, Telegram, Skype, Signal -->
+                    </div>
+                </div>
+
+                <!-- 5. PUBLIC RECORDS, KEYBASE & PEP WATCHLISTS -->
+                <div id="publicRecordsSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono mb-4">Cryptographic Identities, Public Knowledge Graph & PEP Watchlists</h3>
+                    <div id="publicRecordsContent" class="space-y-3 text-xs mono">
+                        <!-- Dynamic public records -->
+                    </div>
+                </div>
+
+                <!-- 6. EXTRACTED PROFILE PICTURES GALLERY -->
+                <div id="avatarSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono mb-4">Discovered Profile Avatars (<span id="avatarCount">0</span>)</h3>
+                    <div id="avatarGrid" class="flex flex-wrap gap-4">
+                        <!-- Avatar thumbs -->
+                    </div>
+                </div>
+
+                <!-- 7. CONTEXTUAL PUBLIC WEB IMAGES & VISUAL CORRELATION GALLERY -->
+                <div id="webImagesSection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <div class="flex justify-between items-center mb-4 border-b border-surfaceBorder pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-cyan-400">🖼️</span>
+                            <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono">
+                                Contextual Public Web Images & Visual Discovery (<span id="webImagesCount">0</span>)
+                            </h3>
+                        </div>
+                        <span class="text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 px-2.5 py-0.5 rounded font-bold mono">VISUAL CORRELATION</span>
+                    </div>
+                    <div id="webImagesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                        <!-- Discovered web images -->
+                    </div>
+                </div>
+
+                <!-- 8. SOURCE TELEMETRY & ENGINE RELIABILITY PANEL -->
+                <div id="sourceTelemetrySection" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                    <div class="flex justify-between items-center cursor-pointer select-none" onclick="toggleTelemetryPanel()">
+                        <div class="flex items-center gap-2">
+                            <span class="text-slate-400">📡</span>
+                            <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono">
+                                Source Telemetry & Engine Reliability (<span id="telemCheckedCount">0</span> Engines Monitored)
+                            </h3>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="telemRateLimitedBadge" class="hidden text-[10px] bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-bold mono">0 Rate-Limited</span>
+                            <span id="telemBlockedBadge" class="hidden text-[10px] bg-rose-500/10 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded font-bold mono">0 Blocked</span>
+                            <span id="telemToggleIcon" class="text-xs text-slate-400 mono">▼</span>
+                        </div>
+                    </div>
+                    <div id="telemBody" class="hidden mt-4 pt-3 border-t border-surfaceBorder">
+                        <p class="text-[11px] text-slate-400 mono mb-3">
+                            WAF blocks, HTTP 429/403 rate-limits, and engine exceptions are isolated here to keep identity match cards clean and prevent false leads.
+                        </p>
+                        <div id="telemList" class="flex flex-wrap gap-2 text-xs mono">
+                            <!-- Injected telemetry pills -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 9. FILTER & PROFILE CARDS GRID -->
+                <div class="space-y-4">
+                    <!-- Category Filter Pills, Has Bio/Avatar Toggle & Live Search -->
+                    <div class="glass-panel rounded-2xl p-4 border border-surfaceBorder flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-1.5 mono text-xs" id="categoryFilterPills">
+                            <button type="button" data-cat="all" class="cat-pill px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-slate-950 transition shadow">All</button>
+                            <button type="button" data-cat="social" class="cat-pill px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition">Social</button>
+                            <button type="button" data-cat="developer" class="cat-pill px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition">Developer</button>
+                            <button type="button" data-cat="email" class="cat-pill px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition">Email</button>
+                            <button type="button" data-cat="phone" class="cat-pill px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition">Phone</button>
+                            <button type="button" data-cat="domain" class="cat-pill px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition">Domain</button>
+                            <button type="button" id="toggleHasBioAvatar" class="px-3 py-1.5 rounded-xl bg-surface hover:bg-slate-800 text-slate-300 border border-surfaceBorder transition flex items-center gap-1.5 font-semibold">
+                                <span>🖼️</span> Has Bio / Avatar
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2 flex-grow sm:flex-grow-0">
+                            <input type="text" id="filterInput" placeholder="Live keyword filter (platform, name, bio)..."
+                                class="bg-obsidian border border-surfaceBorder rounded-xl px-4 py-2 text-xs focus:outline-none focus:border-emerald-500 mono w-full sm:w-80 text-slate-200 placeholder-slate-500">
+                            <div id="filterCount" class="text-xs text-slate-500 mono whitespace-nowrap"></div>
+                        </div>
+                    </div>
+
+                    <!-- Pinned Matches Section -->
+                    <div id="pinnedSection" class="hidden space-y-2">
+                        <div class="flex items-center gap-2 text-xs font-bold text-amber-400 mono uppercase tracking-wider">
+                            <span>📌</span> Pinned Profiles (<span id="pinnedCount">0</span>)
+                        </div>
+                        <div id="pinnedGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                    </div>
+
+                    <!-- Cards View -->
+                    <div id="resultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- Cards dynamically inserted -->
+                    </div>
+
+                    <!-- Dismissed False Positives Collapsed Drawer -->
+                    <div id="dismissedDrawer" class="hidden glass-panel rounded-2xl p-4 border border-surfaceBorder text-xs mono">
+                        <div class="flex justify-between items-center cursor-pointer select-none" onclick="toggleDismissedPanel()">
+                            <span class="text-slate-400 font-semibold flex items-center gap-1.5">
+                                <span>✕</span> Dismissed False Positives (<span id="dismissedCount">0</span>)
+                            </span>
+                            <span id="dismissedToggleIcon" class="text-slate-400">▼</span>
+                        </div>
+                        <div id="dismissedList" class="hidden mt-3 pt-3 border-t border-surfaceBorder space-y-2"></div>
+                    </div>
+
+                    <!-- Collapsed Rate-Limited / Skipped (X) Section -->
+                    <div id="rateLimitedNoiseSection" class="hidden glass-panel rounded-2xl p-4 border border-amber-500/20 bg-amber-950/10 text-xs mono">
+                        <div class="flex justify-between items-center cursor-pointer select-none" onclick="toggleRateLimitedNoisePanel()">
+                            <span class="text-amber-400/90 font-semibold flex items-center gap-1.5">
+                                <span>⚠️</span> Rate-Limited / Skipped Sources (<span id="rateLimitedNoiseCount">0</span>)
+                            </span>
+                            <span id="rateLimitedNoiseToggleIcon" class="text-slate-400">▼</span>
+                        </div>
+                        <div id="rateLimitedNoiseBody" class="hidden mt-3 pt-3 border-t border-surfaceBorder">
+                            <p class="text-[11px] text-slate-400 mb-2">Engines that returned HTTP 429/403 or anti-bot challenge walls are isolated here to keep the main match cards clean and reliable.</p>
+                            <div id="rateLimitedNoiseList" class="flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- Graph Map View -->
+                    <div id="graphContainer" class="hidden glass-panel rounded-2xl p-5 border border-surfaceBorder space-y-3 overflow-x-auto">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-xs text-slate-400 mono">Interactive Force-Directed Entity Graph: click any node to inspect or launch a Pivot Scan.</p>
+                            <div id="cytoscapeInspector" class="hidden flex items-center gap-2 text-xs mono bg-obsidian px-3 py-1.5 rounded-lg border border-emerald-500/40">
+                                <span id="cySelectedNodeLabel" class="text-emerald-300 font-semibold"></span>
+                                <button type="button" id="cyPivotScanBtn" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-2.5 py-0.5 rounded transition">⚡ Pivot Scan</button>
+                            </div>
+                        </div>
+                        <div id="cytoscapeGraph" class="w-full h-[540px] rounded-xl border border-surfaceBorder bg-obsidian/90"></div>
+                        <svg id="relationshipMap" class="hidden w-full min-w-[700px] h-[550px]" role="img" aria-label="Investigation relationship map"></svg>
+                    </div>
+
+                    <!-- Images Tab Gallery View -->
+                    <div id="imagesContainer" class="hidden space-y-4">
+                        <div class="glass-panel rounded-2xl p-5 border border-surfaceBorder">
+                            <div class="flex justify-between items-center mb-4 border-b border-surfaceBorder pb-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-cyan-400">🖼️</span>
+                                    <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mono">
+                                        Public Web Images & Photos Comparison (<span id="imagesTabCount">0</span>)
+                                    </h3>
+                                </div>
+                                <span class="text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 px-2.5 py-0.5 rounded font-bold mono">CROSS-PLATFORM VISUAL COMPARISON</span>
+                            </div>
+                            <div id="imagesTabGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3"></div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- VIEW 2: INVESTIGATION VAULT (LOCAL SQLITE DATABASE) -->
+        <!-- ============================================================== -->
+        <section id="viewVault" class="hidden space-y-6">
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 border border-surfaceBorder">
+                <div class="flex flex-wrap justify-between items-center mb-6 gap-4 border-b border-surfaceBorder pb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold tracking-tight text-white">Investigation Vault</h2>
+                        <p class="text-xs text-slate-400 mono mt-1">Persistent local SQLite archive. All prior cases, evidence logs, and dossiers are safely saved here.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <input type="text" id="vaultSearchInput" placeholder="Search saved investigations..."
+                            class="bg-obsidian border border-surfaceBorder rounded-xl px-4 py-2 text-xs mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+                        <button type="button" onclick="clearEntireVault()" class="px-3.5 py-2 rounded-xl text-xs mono font-bold bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition-colors flex items-center gap-1.5" title="Permanently delete all investigations in Vault">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            Clear Vault
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Investigations Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs mono">
+                        <thead class="text-[11px] text-slate-400 uppercase bg-obsidian/80 border-b border-surfaceBorder">
+                            <tr>
+                                <th class="px-4 py-3">Case Title / Target</th>
+                                <th class="px-4 py-3">Vector</th>
+                                <th class="px-4 py-3">Created</th>
+                                <th class="px-4 py-3">Matches</th>
+                                <th class="px-4 py-3">Status</th>
+                                <th class="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="vaultTableBody" class="divide-y divide-surfaceBorder/60 text-slate-300">
+                            <!-- Injected rows -->
+                        </tbody>
+                    </table>
+                    <div id="vaultEmptyMsg" class="hidden py-12 text-center text-slate-500 mono text-xs">
+                        No saved investigations yet. Run a search to create your first case.
+                    </div>
+                </div>
+                <div id="scanProgressMeta" class="hidden max-w-4xl mx-auto mt-2 text-center text-[10px] text-slate-500 mono">Results are saved incrementally. You can cancel safely and review partial evidence.</div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Notes & Case Modal -->
+    <div id="notesModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-lg w-full p-6 border border-surfaceBorder space-y-4">
+            <div class="flex justify-between items-center border-b border-surfaceBorder pb-3">
+                <h3 class="text-sm font-bold text-white mono" id="modalCaseTitle">Case Notes & Tags</h3>
+                <button type="button" onclick="closeNotesModal()" class="text-slate-400 hover:text-white">&times;</button>
+            </div>
+            <div>
+                <label class="block text-xs mono text-slate-400 mb-1">Tags (comma separated)</label>
+                <input type="text" id="modalTagsInput" class="w-full bg-obsidian border border-surfaceBorder rounded-lg px-3 py-2 text-xs mono text-slate-200 focus:outline-none focus:border-emerald-500">
+            </div>
+            <div>
+                <label class="block text-xs mono text-slate-400 mb-1">Investigator Case Notes</label>
+                <textarea id="modalNotesInput" rows="5" class="w-full bg-obsidian border border-surfaceBorder rounded-lg p-3 text-xs mono text-slate-200 focus:outline-none focus:border-emerald-500"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-surfaceBorder">
+                <button type="button" onclick="closeNotesModal()" class="px-4 py-1.5 rounded-lg text-xs mono text-slate-400 hover:bg-surface">Cancel</button>
+                <button type="button" onclick="saveCurrentCaseNotes()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs mono">Save Notes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-surfaceBorder py-5 px-6 text-center text-xs text-slate-500 mono flex flex-col sm:flex-row justify-between items-center gap-2">
+        <span>KERYXOSINT LOCAL INTELLIGENCE SYSTEM &bull; NO PAID APIS &bull; AIR-GAPPED VAULT</span>
+        <span class="text-[11px] text-slate-600">CONFIRM ALL INTELLIGENCE LEADS AT THE CANONICAL SOURCE</span>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

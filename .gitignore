@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+.local_api_token
+.vault_reset_v4
+*.db*
+static/cache/*
+!static/cache/.gitkeep
+storage/evidence_store/
+reports/*.pdf
+.venv/
